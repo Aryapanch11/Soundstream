@@ -1,107 +1,95 @@
-import { useState, useRef, useEffect } from 'react';
-import PropTypes from 'prop-types';
-import AudioContext from './AudioContext';
+import { useState, useRef, useEffect } from "react";
+import PropTypes from "prop-types";
+import AudioContext from "./AudioContext";
 
 export function AudioProvider({ children }) {
+  const audioRef = useRef(new Audio());
+
   const [currentSong, setCurrentSong] = useState(null);
+  const [queue, setQueue] = useState([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
-  const audioRef = useRef(new Audio());
 
-  // Handle song changes
-  // Monitor authentication status
+  // 🔐 Stop when logout
   useEffect(() => {
     const handleStorageChange = () => {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem("token");
       if (!token) {
-        // If token is removed (user logged out), stop playback
-        pause();
-        setCurrentSong(null);
+        resetAudio();
       }
     };
 
-    // Listen for storage changes
-    window.addEventListener('storage', handleStorageChange);
-    
-    // Initial check
-    if (!localStorage.getItem('token')) {
-      pause();
-      setCurrentSong(null);
+    window.addEventListener("storage", handleStorageChange);
+
+    if (!localStorage.getItem("token")) {
+      resetAudio();
     }
 
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-    };
+    return () =>
+      window.removeEventListener("storage", handleStorageChange);
   }, []);
 
+  // 🎵 Load new song
   useEffect(() => {
-    if (currentSong) {
-      // Check for token before playing
-      if (!localStorage.getItem('token')) {
-        return;
-      }
-      audioRef.current.src = currentSong.audio;
-      audioRef.current.load();
-      play();
-    }
+    if (!currentSong) return;
+
+    audioRef.current.src = currentSong.audio;
+    audioRef.current.load();
+    play();
   }, [currentSong]);
 
-  // Set up audio event listeners
+  // 🎧 Audio listeners
   useEffect(() => {
     const audio = audioRef.current;
-    
+
     const handleTimeUpdate = () => {
       setCurrentTime(audio.currentTime);
     };
-    
+
     const handleLoadedMetadata = () => {
-      setDuration(audio.duration);
-    };
-    
-    const handleEnded = () => {
-      setIsPlaying(false);
-      setCurrentTime(0);
+      setDuration(audio.duration || 0);
     };
 
-    audio.addEventListener('timeupdate', handleTimeUpdate);
-    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
-    audio.addEventListener('ended', handleEnded);
+    const handleEnded = () => {
+      playNext(); // ✅ Auto next
+    };
+
+    audio.addEventListener("timeupdate", handleTimeUpdate);
+    audio.addEventListener("loadedmetadata", handleLoadedMetadata);
+    audio.addEventListener("ended", handleEnded);
 
     return () => {
-      audio.removeEventListener('timeupdate', handleTimeUpdate);
-      audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
-      audio.removeEventListener('ended', handleEnded);
+      audio.removeEventListener("timeupdate", handleTimeUpdate);
+      audio.removeEventListener(
+        "loadedmetadata",
+        handleLoadedMetadata
+      );
+      audio.removeEventListener("ended", handleEnded);
     };
-  }, []);
+  }, [queue, currentIndex]);
 
+  // ▶ Play
   const play = () => {
-    const playPromise = audioRef.current.play();
-    
-    // Handle play() promise to avoid uncaught rejection errors
-    if (playPromise !== undefined) {
-      playPromise
-        .then(() => {
-          setIsPlaying(true);
-        })
-        .catch(error => {
-          console.error("Playback error:", error);
-          setIsPlaying(false);
-        });
+    const promise = audioRef.current.play();
+
+    if (promise !== undefined) {
+      promise
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
     }
   };
 
+  // ⏸ Pause
   const pause = () => {
     audioRef.current.pause();
     setIsPlaying(false);
   };
 
   const togglePlay = () => {
-    if (isPlaying) {
-      pause();
-    } else {
-      play();
-    }
+    isPlaying ? pause() : play();
   };
 
   const seek = (time) => {
@@ -109,27 +97,61 @@ export function AudioProvider({ children }) {
     setCurrentTime(time);
   };
 
+  // 🎶 Play song with queue
+  const playSong = (song, songsList = []) => {
+    if (songsList.length) {
+      setQueue(songsList);
+
+      const index = songsList.findIndex(
+        (s) => s._id === song._id
+      );
+
+      setCurrentIndex(index >= 0 ? index : 0);
+    }
+
+    setCurrentSong(song);
+  };
+
+  // ⏭ Next
+  const playNext = () => {
+    if (!queue.length) return;
+
+    const nextIndex = (currentIndex + 1) % queue.length;
+    setCurrentIndex(nextIndex);
+    setCurrentSong(queue[nextIndex]);
+  };
+
+  // ⏮ Previous
+  const playPrevious = () => {
+    if (!queue.length) return;
+
+    const prevIndex =
+      (currentIndex - 1 + queue.length) % queue.length;
+
+    setCurrentIndex(prevIndex);
+    setCurrentSong(queue[prevIndex]);
+  };
+
   const resetAudio = () => {
     pause();
     setCurrentSong(null);
+    setQueue([]);
     setCurrentTime(0);
     setDuration(0);
-    audioRef.current.src = '';
+    audioRef.current.src = "";
   };
 
-  // Audio context value
   const contextValue = {
     currentSong,
-    setCurrentSong,
     isPlaying,
-    setIsPlaying,
     duration,
     currentTime,
     togglePlay,
     seek,
-    play,
-    pause,
-    resetAudio
+    playSong,      // ✅ IMPORTANT
+    playNext,      // ✅ IMPORTANT
+    playPrevious,  // ✅ IMPORTANT
+    resetAudio,
   };
 
   return (
@@ -139,9 +161,8 @@ export function AudioProvider({ children }) {
   );
 }
 
-// Add proper prop types validation
 AudioProvider.propTypes = {
-  children: PropTypes.node.isRequired
+  children: PropTypes.node.isRequired,
 };
 
 export default AudioProvider;

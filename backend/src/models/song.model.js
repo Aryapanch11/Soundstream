@@ -18,7 +18,7 @@ const songSchema = new mongoose.Schema({
   },
   poster: {
     type: String,
-    default: "https://discussions.apple.com/content/attachment/592590040"
+    default: "https://i.pinimg.com/236x/14/7c/61/147c616ae52d90c92facd1e126c1b7c3.jpg"
   },
   posterId: {
     type: String,

@@ -1,29 +1,14 @@
 import axios from 'axios';
 
+// ✅ Create axios instance
 const api = axios.create({
-  baseURL: 'http://192.168.29.81:5000/api',
-  headers: {
-    'Content-Type': 'application/json'
-  },
-  withCredentials: true,
+  baseURL: 'http://localhost:5000/api', // 👈 localhost backend
+  headers: { 'Content-Type': 'application/json' },
+  withCredentials: true, // cookies support
+  timeout: 10000, // optional safety timeout
 });
 
-// Add retry logic
-api.interceptors.response.use(undefined, async (err) => {
-  const { config } = err;
-  if (!config || !config.retry) {
-    return Promise.reject(err);
-  }
-  config.retry -= 1;
-  if (config.retry === 0) {
-    return Promise.reject(err);
-  }
-  // Delay before retrying
-  await new Promise(resolve => setTimeout(resolve, 1000));
-  return api(config);
-});
-
-// Request interceptor for adding token
+// ✅ Request Interceptor → Add JWT token
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -35,59 +20,55 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor for handling common errors
+// ✅ Response Interceptor → Handle errors gracefully
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const config = error.config;
+  (error) => {
+    const status = error.response?.status;
 
-    // If we don't have a retry property or we've reached max retries, handle error
-    if (!config || !config.retry) {
-      if (error.response?.status === 401) {
-        console.log('Unauthorized access - redirecting to login');
-        localStorage.removeItem('token');
-        if (!window.location.pathname.includes('/login')) {
-          window.location.href = '/login';
-        }
-      } else if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-        console.log('Connection timeout - please check your internet connection');
-      } else if (!error.response) {
-        console.log('Network error - please check if the server is running');
+    if (status === 401) {
+      console.warn('Unauthorized! Redirecting to login...');
+      localStorage.removeItem('token');
+      if (!window.location.pathname.includes('/login')) {
+        window.location.href = '/login';
       }
-      return Promise.reject(error);
+    } else if (error.code === 'ECONNABORTED') {
+      console.error('⏳ Request timeout. Try again later.');
+    } else if (!error.response) {
+      console.error('🚫 Server not reachable. Check if backend is running.');
+    } else {
+      console.error('❌ API Error:', error.response.data?.message || error.message);
     }
 
-    // Implement retry logic
-    config.retry -= 1;
-    const delayTime = config.retryDelay(config.retry);
-    
-    console.log(`Retrying request... Attempts left: ${config.retry}`);
-    await new Promise(resolve => setTimeout(resolve, delayTime));
-    
-    return api(config);
+    return Promise.reject(error);
   }
 );
 
-// Auth API methods
+//
+// ✅ Auth API methods
+//
 export const authAPI = {
-  login: (credentials) => api.post('/auth/login', credentials),
   register: (userData) => api.post('/auth/register', userData),
-  validateToken: () => api.get('/auth/me')
+  login: (credentials) => api.post('/auth/login', credentials),
+  validateToken: () => api.get('/auth/me'),
 };
 
-// Songs API methods
+//
+// ✅ Songs API methods
+//
 export const songsAPI = {
   getAllSongs: () => api.get('/songs'),
   getSongById: (id) => api.get(`/songs/${id}`),
   searchSongs: (query) => api.get(`/songs/search?keyword=${query}`),
-  uploadSong: (formData) => api.post('/songs/upload', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  }),
-  uploadPoster: (songId, formData) => api.post(`/songs/${songId}/poster`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  }),
-  // New endpoint for user's uploads
-  getUserSongs: () => api.get('/songs/user/uploads')
+  uploadSong: (formData) =>
+    api.post('/songs/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  uploadPoster: (songId, formData) =>
+    api.post(`/songs/${songId}/poster`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  getUserSongs: () => api.get('/songs/user/uploads'),
 };
 
 export default api;

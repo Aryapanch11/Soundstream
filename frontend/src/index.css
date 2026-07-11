@@ -1,1 +1,24 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+
+.page-bg {
+  @apply min-h-screen;
+}
+
+.page-bg {
+  @apply bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-500;
+}
+
+.dark .page-bg {
+  @apply bg-gradient-to-br from-gray-800 via-gray-900 to-black;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  scrollbar-width: none;
+}
